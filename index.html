@@ -411,15 +411,26 @@
     }
 
     async function deleteUser(uid, name) {
-      if (!confirm(`'${name}'님의 접속 권한을 삭제하시겠습니까?\n(성도 출석부 명단은 그대로 유지됩니다.)`)) return;
+      if (!confirm(`'${name}'님의 접속 권한과 로그인 계정을 완전히 삭제하시겠습니까?\n(성도 출석부 명단은 그대로 유지됩니다.)`)) return;
       try {
-        await db.collection("users").doc(uid).delete();
-        alert(`'${name}'님의 접속 권한이 삭제되었습니다.`);
+        const idToken = await auth.currentUser.getIdToken();
+        const res = await fetch("/api/delete-user", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${idToken}`
+          },
+          body: JSON.stringify({ targetUid: uid })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "삭제 실패");
+        alert(`'${name}'님이 완전히 삭제되었습니다. (재가입 가능)`);
         loadUsersList();
       } catch (err) {
         alert("삭제 중 오류가 발생했습니다: " + err.message);
       }
     }
+
 
     async function loadMembers() {
       const snap = await db.collection("members").get();
