@@ -227,6 +227,9 @@
     let currentMainTab = "all";
     let selectedDistrict = "전체";
     let selectedCell = "전체";
+    let unsubMembers = null;
+    let unsubAttendance = null;
+    let unsubVisits = null;
 
     function nameToEmail(input) {
       const val = input.replace(/\s+/g, "").trim();
@@ -577,40 +580,67 @@
       await loadAttendance();
     }
 
-    async function loadAttendance() {
-      const date = document.getElementById("date-picker").value;
-      const attSnap = await db.collection("attendance").where("date", "<=", date).get();
-
-      attendanceMap = {};
-      attendanceByMember = {};
-      attSnap.forEach(doc => {
-        const d = doc.data();
-        if (!d.memberId || !d.date) return;
-        if (!attendanceByMember[d.memberId]) attendanceByMember[d.memberId] = {};
-        attendanceByMember[d.memberId][d.date] = d.status;
-        if (d.date === date) {
-          attendanceMap[d.memberId] = d.status;
+    function loadMembers() {
+      if (unsubMembers) unsubMembers();
+      unsubMembers = db.collection("members").onSnapshot((snap) => {
+        allMembers = [];
+        snap.forEach(doc => allMembers.push({ id: doc.id, ...doc.data() }));
+        allMembers.sort((a, b) => {
+          const orderA = typeof a.order === "number" ? a.order : 999999;
+          const orderB = typeof b.order === "number" ? b.order : 999999;
+          if (orderA !== orderB) return orderA - orderB;
+          return (a.name || "").localeCompare(b.name || "", "ko");
+        });
+        if (!unsubAttendance || !unsubVisits) {
+          loadAttendance();
+        } else {
+          renderFilters();
+          renderMembers();
         }
       });
-
-      visitMap = {};
-      try {
-        const visitSnap = await db.collection("visits").where("date", "==", date).get();
-        visitSnap.forEach(doc => {
-          const d = doc.data();
-          if (!d.memberId) return;
-          visitMap[d.memberId] = {
-            completedBy: d.completedBy || "완료",
-            completedAt: d.completedAt || null
-          };
-        });
-      } catch (err) {
-        console.warn("visits 불러오기 실패 (Firestore 규칙 확인 필요):", err.message);
-      }
-
-      renderFilters();
-      renderMembers();
     }
+
+    function loadAttendance() {
+      const date = document.getElementById("date-picker").value;
+
+      if (unsubAttendance) unsubAttendance();
+      if (unsubVisits) unsubVisits();
+
+      unsubAttendance = db.collection("attendance").where("date", "<=", date).onSnapshot((attSnap) => {
+        attendanceMap = {};
+        attendanceByMember = {};
+        attSnap.forEach(doc => {
+          const d = doc.data();
+          if (!d.memberId || !d.date) return;
+          if (!attendanceByMember[d.memberId]) attendanceByMember[d.memberId] = {};
+          attendanceByMember[d.memberId][d.date] = d.status;
+          if (d.date === date) {
+            attendanceMap[d.memberId] = d.status;
+          }
+        });
+        renderFilters();
+        renderMembers();
+      });
+
+      unsubVisits = db.collection("visits").where("date", "==", date).onSnapshot(
+        (visitSnap) => {
+          visitMap = {};
+          visitSnap.forEach(doc => {
+            const d = doc.data();
+            if (!d.memberId) return;
+            visitMap[d.memberId] = {
+              completedBy: d.completedBy || "완료",
+              completedAt: d.completedAt || null
+            };
+          });
+          renderMembers();
+        },
+        (err) => {
+          console.warn("visits 실시간 구독 실패:", err.message);
+        }
+      );
+    }
+
 
     async function toggleVisitComplete(memberId) {
       const date = document.getElementById("date-picker").value;
