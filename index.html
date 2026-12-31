@@ -111,18 +111,38 @@
 
   <!-- 메인 앱 화면 -->
   <div id="app-view" class="hidden max-w-4xl mx-auto p-4 pb-24">
-    <header class="flex items-center justify-between bg-white p-4 rounded-xl shadow-sm mb-4 border border-slate-100">
+    <header class="flex flex-wrap items-center justify-between gap-2 bg-white p-4 rounded-xl shadow-sm mb-4 border border-slate-100">
       <div>
         <h1 class="text-lg font-bold text-slate-900">청평교회 출석부</h1>
         <p id="user-badge" class="text-xs text-slate-500"></p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-admin-perfect" onclick="togglePerfectPanel()" class="hidden px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
+          개근자 명단
+        </button>
         <button id="btn-admin-users" onclick="toggleAdminUsers()" class="hidden px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
           회원/승인 관리 <span id="pending-count-badge" class="hidden ml-1 bg-red-500 text-white px-1.5 py-0.5 rounded-full text-[10px]">0</span>
         </button>
         <button onclick="logout()" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">로그아웃</button>
       </div>
     </header>
+
+    <!-- 관리자 전용 개근자 명단 패널 -->
+    <section id="admin-perfect-section" class="hidden bg-white p-4 rounded-xl shadow-sm mb-4 border border-amber-200">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="text-sm font-bold text-amber-900">연간 개근자 명단 (관리자 전용)</h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="perfect-year" onchange="loadPerfectAttendance()" class="text-xs border rounded-lg px-2 py-1 bg-white"></select>
+          <label class="flex items-center gap-1 text-xs text-slate-600 cursor-pointer">
+            <input id="perfect-include-online" type="checkbox" onchange="loadPerfectAttendance()" class="rounded" />
+            온라인 포함
+          </label>
+          <button onclick="loadPerfectAttendance()" class="text-xs text-amber-700 underline">새로고침</button>
+        </div>
+      </div>
+      <p id="perfect-summary" class="text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-2 rounded-lg mb-3">조회 중...</p>
+      <div id="perfect-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-96 overflow-y-auto"></div>
+    </section>
 
     <!-- 관리자 전용 회원 승인/관리 패널 -->
     <section id="admin-users-section" class="hidden bg-white p-4 rounded-xl shadow-sm mb-4 border border-indigo-100">
@@ -243,7 +263,15 @@
       return currentUserData && (currentUserData.role === "admin" || currentUserData.role === "district_secretary");
     }
 
+    function initYearSelect() {
+      const sel = document.getElementById("perfect-year");
+      const currYear = new Date().getFullYear();
+      const years = [currYear, currYear - 1, currYear - 2];
+      sel.innerHTML = years.map(y => `<option value="${y}">${y}년</option>`).join("");
+    }
+
     document.getElementById("date-picker").value = getLatestSunday();
+    initYearSelect();
 
     function switchAuthTab(tab) {
       const isLogin = tab === "login";
@@ -360,6 +388,7 @@
       const isAdmin = currentUserData.role === "admin";
       document.getElementById("admin-tools").classList.toggle("hidden", !isAdmin);
       document.getElementById("btn-admin-users").classList.toggle("hidden", !isAdmin);
+      document.getElementById("btn-admin-perfect").classList.toggle("hidden", !isAdmin);
 
       if (isAdmin) loadUsersList();
       await loadMembers();
@@ -367,6 +396,80 @@
 
     function toggleAdminUsers() {
       document.getElementById("admin-users-section").classList.toggle("hidden");
+    }
+
+    function togglePerfectPanel() {
+      const sec = document.getElementById("admin-perfect-section");
+      const willShow = sec.classList.contains("hidden");
+      sec.classList.toggle("hidden");
+      if (willShow) loadPerfectAttendance();
+    }
+
+    async function loadPerfectAttendance() {
+      if (!currentUserData || currentUserData.role !== "admin") return;
+      const year = document.getElementById("perfect-year").value;
+      const includeOnline = document.getElementById("perfect-include-online").checked;
+      const summaryEl = document.getElementById("perfect-summary");
+      const listEl = document.getElementById("perfect-list");
+
+      summaryEl.innerText = `${year}년 출석 기록을 불러오는 중...`;
+      listEl.innerHTML = "";
+
+      const start = `${year}-01-01`;
+      const end = `${year}-12-31`;
+      const snap = await db.collection("attendance")
+        .where("date", ">=", start)
+        .where("date", "<=", end)
+        .get();
+
+      const recordedDatesSet = new Set();
+      const memberDateStatus = {}; // memberId -> { date: status }
+
+      snap.forEach(doc => {
+        const d = doc.data();
+        if (!d.date || !d.memberId) return;
+        recordedDatesSet.add(d.date);
+        if (!memberDateStatus[d.memberId]) memberDateStatus[d.memberId] = {};
+        memberDateStatus[d.memberId][d.date] = d.status;
+      });
+
+      const recordedDates = [...recordedDatesSet].sort();
+      if (recordedDates.length === 0) {
+        summaryEl.innerText = `${year}년에 기록된 출석 데이터가 아직 없습니다.`;
+        return;
+      }
+
+      const validStatuses = includeOnline ? ["출석", "온라인"] : ["출석"];
+      const perfectMembers = allMembers.filter(m => {
+        const map = memberDateStatus[m.id];
+        if (!map) return false;
+        return recordedDates.every(dt => validStatuses.includes(map[dt]));
+      });
+
+      summaryEl.innerText =
+        `${year}년 · 기록된 주일 ${recordedDates.length}회 · 개근자 ${perfectMembers.length}명 (${includeOnline ? "온라인 포함" : "대면 출석만"})`;
+
+      if (perfectMembers.length === 0) {
+        listEl.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-4">해당 기준의 개근자가 없습니다.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = perfectMembers.map(m => {
+        const tel = m.phone ? m.phone.replace(/[^0-9]/g, "") : "";
+        return `
+          <div class="p-3 rounded-lg bg-amber-50/60 border border-amber-200 flex items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-bold text-slate-900">${m.name}</p>
+              <p class="text-[11px] text-slate-500">${m.district} · ${m.cell}</p>
+            </div>
+            <div class="flex items-center gap-1">
+              ${tel ? `
+                <a href="tel:${tel}" class="px-2 py-1 text-[11px] rounded bg-blue-50 text-blue-700 font-medium">전화</a>
+                <a href="sms:${tel}" class="px-2 py-1 text-[11px] rounded bg-indigo-50 text-indigo-700 font-medium">문자</a>
+              ` : ''}
+            </div>
+          </div>`;
+      }).join("");
     }
 
     async function loadUsersList() {
@@ -458,7 +561,6 @@
       const snap = await db.collection("members").get();
       allMembers = [];
       snap.forEach(doc => allMembers.push({ id: doc.id, ...doc.data() }));
-      // CSV 업로드 순서(order)가 있으면 그 순서를 우선, 같거나 없으면 이름 가나다순
       allMembers.sort((a, b) => {
         const orderA = typeof a.order === "number" ? a.order : 999999;
         const orderB = typeof b.order === "number" ? b.order : 999999;
@@ -525,7 +627,6 @@
       return accessible;
     }
 
-    // CSV 파일에서 처음 등장한 순서(order) 그대로 교구·목장 필터 정렬
     function getOrderedUnique(members, key) {
       const firstOrderMap = new Map();
       members.forEach(m => {
@@ -710,7 +811,7 @@
             cell: (cols[2] || "").trim(),
             phone: (cols[3] || "").trim(),
             note: (cols[4] || "").trim(),
-            order: i // CSV 줄 번호 그대로 저장
+            order: i
           });
           count++;
         }
