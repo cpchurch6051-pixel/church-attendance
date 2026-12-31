@@ -291,7 +291,12 @@
       document.getElementById("pending-view").classList.add("hidden");
       document.getElementById("app-view").classList.remove("hidden");
 
-      const roleLabel = { admin: "관리자", district: "교구장", leader: "목자" }[currentUserData.role] || "";
+      const roleLabel = {
+        admin: "관리자",
+        district: "대목자",
+        secretary: "총무",
+        leader: "목자"
+      }[currentUserData.role] || "";
       document.getElementById("user-badge").innerText =
         `${currentUserData.name} · ${roleLabel} (${currentUserData.district} / ${currentUserData.cell})`;
 
@@ -334,7 +339,8 @@
               <select id="role-${u.uid}" class="text-xs border rounded px-1.5 py-1 bg-white">
                 <option value="pending" ${u.role==='pending'?'selected':''}>대기</option>
                 <option value="leader" ${u.role==='leader'?'selected':''}>목자</option>
-                <option value="district" ${u.role==='district'?'selected':''}>교구장</option>
+                <option value="secretary" ${u.role==='secretary'?'selected':''}>총무</option>
+                <option value="district" ${u.role==='district'?'selected':''}>대목자</option>
                 <option value="admin" ${u.role==='admin'?'selected':''}>관리자</option>
               </select>
               <button onclick="updateUserRole('${u.uid}')" class="px-2.5 py-1 text-xs font-semibold rounded bg-indigo-600 text-white">저장</button>
@@ -373,7 +379,7 @@
     function getAccessibleMembers() {
       if (currentUserData.role === "admin" || currentUserData.district === "교역자") return allMembers;
       const targetDistrict = (currentUserData.district || "").replace(" 목자", "").trim();
-      if (currentUserData.role === "district") {
+      if (currentUserData.role === "district" || currentUserData.role === "secretary") {
         return allMembers.filter(m => m.district === targetDistrict);
       }
       return allMembers.filter(m => m.district === targetDistrict && m.cell === currentUserData.cell);
