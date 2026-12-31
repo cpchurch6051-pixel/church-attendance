@@ -17,6 +17,18 @@
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
 
+  <!-- 앱 설치 / 브라우저 열기 안내 배너 -->
+  <div id="install-banner" class="hidden fixed bottom-4 left-4 right-4 max-w-md mx-auto bg-blue-600 text-white p-3.5 rounded-2xl shadow-xl z-50 flex items-center justify-between gap-3">
+    <div class="text-xs leading-snug">
+      <p id="install-title" class="font-bold text-sm">📱 휴대폰 바탕화면에 추가하기</p>
+      <p id="install-desc" class="text-blue-100 mt-0.5">버튼 한 번으로 앱처럼 바로 열 수 있습니다.</p>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-install-app" class="hidden bg-white text-blue-700 font-bold text-xs px-3 py-2 rounded-xl shadow">설치</button>
+      <button onclick="dismissInstallBanner()" class="text-blue-200 hover:text-white text-xs px-2 py-1">닫기</button>
+    </div>
+  </div>
+
   <!-- 로딩 화면 -->
   <div id="loading-view" class="flex items-center justify-center min-h-screen">
     <p class="text-slate-500 text-sm">불러오는 중...</p>
@@ -97,7 +109,7 @@
   </div>
 
   <!-- 메인 앱 화면 -->
-  <div id="app-view" class="hidden max-w-4xl mx-auto p-4 pb-20">
+  <div id="app-view" class="hidden max-w-4xl mx-auto p-4 pb-24">
     <header class="flex items-center justify-between bg-white p-4 rounded-xl shadow-sm mb-4 border border-slate-100">
       <div>
         <h1 class="text-lg font-bold text-slate-900">청평교회 출석부</h1>
@@ -485,7 +497,6 @@
 
       const targetDistrict = (currentUserData.district || "").replace(" 목자", "").trim();
 
-      // 목자장: 쉼표(,)로 구분된 여러 목장 열람
       if (currentUserData.role === "cell_director") {
         const allowedCells = (currentUserData.cell || "")
           .split(",")
@@ -494,7 +505,6 @@
         return allMembers.filter(m => m.district === targetDistrict && allowedCells.includes(m.cell));
       }
 
-      // 일반 목자/총무: 본인 담당 1개 목장만 열람
       return allMembers.filter(m => m.district === targetDistrict && m.cell === currentUserData.cell);
     }
 
@@ -681,6 +691,61 @@
         await loadMembers();
       };
       reader.readAsText(file, "UTF-8");
+    }
+
+    // --- PWA 홈 화면 추가 & 카카오톡 브라우저 자동 전환 ---
+    let deferredPrompt = null;
+    const ua = navigator.userAgent.toLowerCase();
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    const isIOS = /iphone|ipad|ipod/.test(ua);
+    const isAndroid = ua.includes("android");
+    const isKakao = ua.includes("kakaotalk");
+
+    function dismissInstallBanner() {
+      document.getElementById("install-banner").classList.add("hidden");
+    }
+
+    if (!isStandalone) {
+      if (isKakao) {
+        if (isAndroid) {
+          // 갤럭시: 카톡 링크 클릭 시 기본 브라우저(크롬/삼성인터넷)로 자동 전환
+          location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+        } else {
+          // 아이폰: 카톡 인앱 브라우저에서 Safari 열기 안내
+          const banner = document.getElementById("install-banner");
+          document.getElementById("install-title").innerText = "🌐 Safari 브라우저로 열어주세요";
+          document.getElementById("install-desc").innerText = "오른쪽 아래(…) → 'Safari로 열기'를 누르면 홈 화면에 추가할 수 있습니다.";
+          banner.classList.remove("hidden");
+        }
+      } else {
+        // 일반 브라우저(크롬/삼성인터넷): 원클릭 설치 버튼 활성화
+        window.addEventListener("beforeinstallprompt", (e) => {
+          e.preventDefault();
+          deferredPrompt = e;
+          const banner = document.getElementById("install-banner");
+          const btn = document.getElementById("btn-install-app");
+          document.getElementById("install-desc").innerText = "오른쪽 [설치] 버튼을 누르면 바탕화면에 바로 추가됩니다.";
+          btn.classList.remove("hidden");
+          banner.classList.remove("hidden");
+        });
+
+        document.getElementById("btn-install-app").addEventListener("click", async () => {
+          if (!deferredPrompt) return;
+          deferredPrompt.prompt();
+          const { outcome } = await deferredPrompt.userChoice;
+          if (outcome === "accepted") {
+            dismissInstallBanner();
+          }
+          deferredPrompt = null;
+        });
+
+        // 아이폰 사파리: 홈 화면 추가 안내
+        if (isIOS) {
+          const banner = document.getElementById("install-banner");
+          document.getElementById("install-desc").innerText = "화면 아래 공유 버튼(□↑) → '홈 화면에 추가'를 눌러주세요.";
+          banner.classList.remove("hidden");
+        }
+      }
     }
   </script>
 </body>
