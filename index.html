@@ -431,7 +431,6 @@
       }
     }
 
-
     async function loadMembers() {
       const snap = await db.collection("members").get();
       allMembers = [];
@@ -570,6 +569,7 @@
               ` : ''}
               ${isAdmin ? `
                 <button onclick='openMemberModal(${JSON.stringify(m)})' class="px-2 py-1 text-xs rounded bg-slate-100 text-slate-600">수정</button>
+                <button onclick="deleteMember('${m.id}', '${(m.name || '').replace(/'/g, "\\'")}')" class="px-2 py-1 text-xs rounded bg-rose-50 text-rose-600 font-medium border border-rose-200">삭제</button>
               ` : ''}
               ${tel ? `
                 <a href="tel:${tel}" class="px-2 py-1 text-xs rounded bg-blue-50 text-blue-700 font-medium">전화</a>
@@ -604,6 +604,17 @@
       document.getElementById("m-note").value = m ? (m.note || "") : "";
     }
     function closeMemberModal() { document.getElementById("member-modal").classList.add("hidden"); }
+
+    async function deleteMember(id, name) {
+      if (!confirm(`'${name}' 성도를 출석부 명단에서 삭제하시겠습니까?\n(삭제하면 되돌릴 수 없습니다.)`)) return;
+      try {
+        await db.collection("members").doc(id).delete();
+        alert(`'${name}' 성도가 명단에서 삭제되었습니다.`);
+        await loadMembers();
+      } catch (err) {
+        alert("삭제 중 오류가 발생했습니다: " + err.message);
+      }
+    }
 
     document.getElementById("member-form").addEventListener("submit", async (e) => {
       e.preventDefault();
