@@ -240,6 +240,8 @@
           <div class="flex items-center justify-between">
             <p id="scan-preview-title" class="text-xs font-bold text-slate-800">분석 결과 (클릭해서 출석/결석 수정 가능)</p>
           </div>
+          <!-- 날짜 선택 버튼 영역 -->
+          <div id="scan-date-filters" class="flex flex-wrap gap-1.5"></div>
           <div id="scan-preview-list" class="space-y-1.5 max-h-60 overflow-y-auto border rounded-lg p-2 bg-slate-50"></div>
           <button id="btn-apply-scan" onclick="applyScannedAttendance()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2.5 rounded-lg transition">
             일괄 저장하기
@@ -275,6 +277,7 @@
     let unsubAttendance = null;
     let unsubVisits = null;
     let scannedResults = [];
+    let selectedScanDate = "전체";
 
     function nameToEmail(input) {
       const val = input.replace(/\s+/g, "").trim();
@@ -943,6 +946,7 @@
       document.getElementById("scan-status").classList.add("hidden");
       document.getElementById("scan-preview-area").classList.add("hidden");
       scannedResults = [];
+      selectedScanDate = "전체";
     }
 
     function closeScanModal() {
@@ -1043,6 +1047,7 @@
           };
         });
 
+        selectedScanDate = "전체";
         statusEl.classList.add("hidden");
         renderScanPreview();
       } catch (err) {
@@ -1050,21 +1055,45 @@
       }
     }
 
+    function selectScanDate(d) {
+      selectedScanDate = d;
+      renderScanPreview();
+    }
+
     function renderScanPreview() {
       const previewArea = document.getElementById("scan-preview-area");
+      const filterEl = document.getElementById("scan-date-filters");
       const listEl = document.getElementById("scan-preview-list");
       const titleEl = document.getElementById("scan-preview-title");
+      const applyBtn = document.getElementById("btn-apply-scan");
 
       if (scannedResults.length === 0) {
+        filterEl.innerHTML = "";
         listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">인식된 출석 표시가 없습니다.</p>`;
         previewArea.classList.remove("hidden");
         return;
       }
 
-      const matchedCount = scannedResults.filter(r => r.member).length;
-      titleEl.innerText = `인식 ${scannedResults.length}건 (명단 매칭 ${matchedCount}건) · 클릭하여 수정`;
+      const dates = ["전체", ...[...new Set(scannedResults.map(r => r.date).filter(Boolean))].sort()];
+      if (!dates.includes(selectedScanDate)) selectedScanDate = "전체";
 
-      listEl.innerHTML = scannedResults.map((r, idx) => {
+      filterEl.innerHTML = dates.map(d => {
+        const label = d === "전체" ? "전체 날짜" : d.slice(5);
+        const active = selectedScanDate === d;
+        return `<button onclick="selectScanDate('${d}')" class="px-2.5 py-1 text-xs rounded-full font-semibold ${active ? 'bg-violet-600 text-white' : 'bg-slate-200 text-slate-700'}">${label}</button>`;
+      }).join("");
+
+      const filtered = scannedResults
+        .map((r, idx) => ({ ...r, _idx: idx }))
+        .filter(r => selectedScanDate === "전체" || r.date === selectedScanDate);
+
+      const matchedCount = filtered.filter(r => r.member).length;
+      titleEl.innerText = `인식 ${filtered.length}건 (명단 매칭 ${matchedCount}건) · 클릭하여 수정`;
+      applyBtn.innerText = selectedScanDate === "전체"
+        ? `전체 날짜 일괄 저장하기 (${matchedCount}건)`
+        : `${selectedScanDate} 만 저장하기 (${matchedCount}건)`;
+
+      listEl.innerHTML = filtered.map(r => {
         const isPresent = r.status === "출석";
         return `
           <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border ${r.member ? 'border-slate-200' : 'border-amber-300 bg-amber-50'}">
@@ -1074,7 +1103,7 @@
               ${!r.member ? '<span class="ml-1 text-[10px] text-amber-700 font-semibold">[명단 없음]</span>' : ''}
             </div>
             ${r.member ? `
-              <button onclick="toggleScanItem(${idx})" class="px-2.5 py-1 text-xs font-semibold rounded ${isPresent ? 'bg-emerald-600 text-white' : 'bg-rose-100 text-rose-700'}">
+              <button onclick="toggleScanItem(${r._idx})" class="px-2.5 py-1 text-xs font-semibold rounded ${isPresent ? 'bg-emerald-600 text-white' : 'bg-rose-100 text-rose-700'}">
                 ${r.status}
               </button>
             ` : ''}
@@ -1092,15 +1121,20 @@
     }
 
     async function applyScannedAttendance() {
-      const valid = scannedResults.filter(r => r.member && r.date);
-      if (valid.length === 0) {
+      const targetList = scannedResults.filter(r =>
+        r.member && r.date && (selectedScanDate === "전체" || r.date === selectedScanDate)
+      );
+      if (targetList.length === 0) {
         alert("저장할 수 있는 매칭된 성도 기록이 없습니다.");
         return;
       }
-      if (!confirm(`총 ${valid.length}건의 출석/결석 기록을 해당 날짜에 일괄 저장하시겠습니까?`)) return;
+      const msg = selectedScanDate === "전체"
+        ? `인식된 모든 날짜의 총 ${targetList.length}건 기록을 일괄 저장하시겠습니까?`
+        : `${selectedScanDate} 날짜의 ${targetList.length}건 기록을 저장하시겠습니까?`;
+      if (!confirm(msg)) return;
 
       const batch = db.batch();
-      valid.forEach(r => {
+      targetList.forEach(r => {
         const docId = `${r.date}_${r.member.id}`;
         const ref = db.collection("attendance").doc(docId);
         batch.set(ref, {
@@ -1114,7 +1148,7 @@
 
       try {
         await batch.commit();
-        alert(`${valid.length}건의 출석 기록이 일괄 저장되었습니다!`);
+        alert(`${targetList.length}건의 출석 기록이 저장되었습니다!`);
         closeScanModal();
       } catch (err) {
         alert("저장 중 오류가 발생했습니다: " + err.message);
