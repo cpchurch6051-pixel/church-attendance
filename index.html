@@ -115,16 +115,6 @@
       </div>
     </header>
 
-    <!-- 2주 이상 연속 결석 알림 배너 -->
-    <section id="absent-alert-box" class="hidden bg-rose-50 border border-rose-200 rounded-xl p-4 mb-4 shadow-sm">
-      <div class="flex items-center justify-between mb-2">
-        <h2 class="text-sm font-bold text-rose-800">⚠️ 2주 이상 연속 결석 알림 (<span id="absent-alert-count">0</span>명)</h2>
-        <span id="absent-alert-range" class="text-[11px] text-rose-600 font-medium"></span>
-      </div>
-      <p class="text-xs text-rose-700 mb-2">아래 성도님들은 최근 2주 연속 결석으로 체크되었습니다. 심방 및 안부 연락을 부탁드립니다.</p>
-      <div id="absent-alert-list" class="space-y-1.5 max-h-48 overflow-y-auto"></div>
-    </section>
-
     <!-- 관리자 전용 회원 승인/관리 패널 -->
     <section id="admin-users-section" class="hidden bg-white p-4 rounded-xl shadow-sm mb-4 border border-indigo-100">
       <div class="flex items-center justify-between mb-3">
@@ -133,6 +123,16 @@
       </div>
       <div id="users-list" class="space-y-2 max-h-96 overflow-y-auto"></div>
     </section>
+
+    <!-- 상단 탭: 전체 출석부 / 전화심방요청 -->
+    <div class="flex rounded-xl bg-slate-200/70 p-1 mb-4">
+      <button id="view-tab-all" onclick="switchMainTab('all')" class="flex-1 py-2 text-sm font-semibold rounded-lg bg-white shadow text-slate-900">
+        전체 출석부
+      </button>
+      <button id="view-tab-visit" onclick="switchMainTab('visit')" class="flex-1 py-2 text-sm font-semibold rounded-lg text-slate-600">
+        전화심방요청 <span id="visit-count-badge" class="ml-1 bg-rose-500 text-white px-1.5 py-0.5 rounded-full text-[11px]">0</span>
+      </button>
+    </div>
 
     <section class="bg-white p-4 rounded-xl shadow-sm mb-4 border border-slate-100 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -199,6 +199,7 @@
     let allMembers = [];
     let attendanceMap = {};
     let prevAttendanceMap = {};
+    let currentMainTab = "all"; // 'all' | 'visit'
     let selectedDistrict = "전체";
     let selectedCell = "전체";
 
@@ -247,6 +248,23 @@
         ? "flex-1 py-2 text-sm font-semibold rounded-md bg-white shadow text-emerald-600"
         : "flex-1 py-2 text-sm font-semibold rounded-md text-slate-500";
       document.getElementById("auth-error").innerText = "";
+    }
+
+    function switchMainTab(tab) {
+      currentMainTab = tab;
+      selectedDistrict = "전체";
+      selectedCell = "전체";
+
+      const isAll = tab === "all";
+      document.getElementById("view-tab-all").className = isAll
+        ? "flex-1 py-2 text-sm font-semibold rounded-lg bg-white shadow text-slate-900"
+        : "flex-1 py-2 text-sm font-semibold rounded-lg text-slate-600";
+      document.getElementById("view-tab-visit").className = !isAll
+        ? "flex-1 py-2 text-sm font-semibold rounded-lg bg-white shadow text-rose-700"
+        : "flex-1 py-2 text-sm font-semibold rounded-lg text-slate-600";
+
+      renderFilters();
+      renderMembers();
     }
 
     document.getElementById("login-form").addEventListener("submit", async (e) => {
@@ -437,59 +455,35 @@
     }
 
     function getAccessibleMembers() {
-      if (currentUserData.role === "admin" || currentUserData.district === "교역자") return allMembers;
-      const targetDistrict = (currentUserData.district || "").replace(" 목자", "").trim();
-      if (currentUserData.role === "district_secretary") {
-        return allMembers.filter(m => m.district === targetDistrict);
+      if (
+        currentUserData.role === "admin" ||
+        currentUserData.role === "district_secretary" ||
+        currentUserData.district === "교역자"
+      ) {
+        return allMembers;
       }
+      const targetDistrict = (currentUserData.district || "").replace(" 목자", "").trim();
       return allMembers.filter(m => m.district === targetDistrict && m.cell === currentUserData.cell);
     }
 
-    function renderAbsentAlert() {
-      const date = document.getElementById("date-picker").value;
-      const prevDate = getPrevWeekDate(date);
+    function getBaseMembersForCurrentTab() {
       const accessible = getAccessibleMembers();
-
-      const consecutiveAbsent = accessible.filter(m =>
-        attendanceMap[m.id] === "결석" && prevAttendanceMap[m.id] === "결석"
-      );
-
-      const box = document.getElementById("absent-alert-box");
-      if (consecutiveAbsent.length === 0) {
-        box.classList.add("hidden");
-        return;
+      if (currentMainTab === "visit") {
+        return accessible.filter(m =>
+          attendanceMap[m.id] === "결석" && prevAttendanceMap[m.id] === "결석"
+        );
       }
-
-      box.classList.remove("hidden");
-      document.getElementById("absent-alert-count").innerText = consecutiveAbsent.length;
-      document.getElementById("absent-alert-range").innerText = `${prevDate} · ${date}`;
-
-      document.getElementById("absent-alert-list").innerHTML = consecutiveAbsent.map(m => {
-        const tel = m.phone ? m.phone.replace(/[^0-9]/g, "") : "";
-        return `
-          <div class="flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-2 rounded-lg border border-rose-100">
-            <div>
-              <span class="font-bold text-xs text-rose-900">${m.name}</span>
-              <span class="text-[11px] text-slate-500 ml-1">${m.district} · ${m.cell}</span>
-            </div>
-            <div class="flex gap-1.5">
-              ${tel ? `
-                <a href="tel:${tel}" class="px-2 py-0.5 text-[11px] rounded bg-blue-50 text-blue-700 font-medium">전화</a>
-                <a href="sms:${tel}" class="px-2 py-0.5 text-[11px] rounded bg-indigo-50 text-indigo-700 font-medium">문자</a>
-              ` : '<span class="text-[11px] text-slate-400">연락처 없음</span>'}
-            </div>
-          </div>`;
-      }).join("");
+      return accessible;
     }
 
     function renderFilters() {
-      const accessible = getAccessibleMembers();
-      const districts = ["전체", ...new Set(accessible.map(m => m.district).filter(Boolean))];
+      const baseMembers = getBaseMembersForCurrentTab();
+      const districts = ["전체", ...new Set(baseMembers.map(m => m.district).filter(Boolean))];
       document.getElementById("district-filters").innerHTML = districts.map(d =>
         `<button onclick="selectDistrict('${d}')" class="px-2.5 py-1 text-xs rounded-full font-medium ${selectedDistrict===d ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}">${d}</button>`
       ).join("");
 
-      const filteredByDist = selectedDistrict === "전체" ? accessible : accessible.filter(m => m.district === selectedDistrict);
+      const filteredByDist = selectedDistrict === "전체" ? baseMembers : baseMembers.filter(m => m.district === selectedDistrict);
       const cells = ["전체", ...new Set(filteredByDist.map(m => m.cell).filter(Boolean))];
       document.getElementById("cell-filters").innerHTML = cells.map(c =>
         `<button onclick="selectCell('${c}')" class="px-2.5 py-1 text-xs rounded-full font-medium ${selectedCell===c ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-700'}">${c}</button>`
@@ -500,21 +494,37 @@
     function selectCell(c) { selectedCell = c; renderFilters(); renderMembers(); }
 
     function renderMembers() {
-      renderAbsentAlert();
+      const accessible = getAccessibleMembers();
+      const totalVisitCount = accessible.filter(m =>
+        attendanceMap[m.id] === "결석" && prevAttendanceMap[m.id] === "결석"
+      ).length;
+      document.getElementById("visit-count-badge").innerText = totalVisitCount;
 
-      let list = getAccessibleMembers();
+      let list = getBaseMembersForCurrentTab();
       if (selectedDistrict !== "전체") list = list.filter(m => m.district === selectedDistrict);
       if (selectedCell !== "전체") list = list.filter(m => m.cell === selectedCell);
 
-      let present = 0, online = 0, absent = 0;
-      list.forEach(m => {
-        const st = attendanceMap[m.id];
-        if (st === "출석") present++;
-        else if (st === "온라인") online++;
-        else if (st === "결석") absent++;
-      });
-      document.getElementById("stats-bar").innerText =
-        `대상 ${list.length}명 · 출석 ${present}명 · 온라인 ${online}명 · 결석 ${absent}명`;
+      if (currentMainTab === "visit") {
+        document.getElementById("stats-bar").innerText = `전화심방요청 대상 ${list.length}명 (2주 연속 결석)`;
+      } else {
+        let present = 0, online = 0, absent = 0;
+        list.forEach(m => {
+          const st = attendanceMap[m.id];
+          if (st === "출석") present++;
+          else if (st === "온라인") online++;
+          else if (st === "결석") absent++;
+        });
+        document.getElementById("stats-bar").innerText =
+          `대상 ${list.length}명 · 출석 ${present}명 · 온라인 ${online}명 · 결석 ${absent}명`;
+      }
+
+      if (list.length === 0) {
+        document.getElementById("members-list").innerHTML = `
+          <div class="col-span-full bg-white p-8 rounded-xl border border-slate-100 text-center text-sm text-slate-400">
+            ${currentMainTab === "visit" ? "2주 연속 결석한 전화심방요청 대상자가 없습니다." : "표시할 성도 명단이 없습니다."}
+          </div>`;
+        return;
+      }
 
       const isAdmin = currentUserData.role === "admin";
       const canCheck = canCheckAttendance();
@@ -530,7 +540,7 @@
         const cls = badgeClass[st] || "bg-slate-100 text-slate-500";
         const tel = m.phone ? m.phone.replace(/[^0-9]/g, "") : "";
         return `
-          <div class="bg-white p-3.5 rounded-xl shadow-sm border ${isTwoWeekAbsent ? 'border-rose-400 ring-1 ring-rose-200' : 'border-slate-100'} flex flex-col justify-between gap-2">
+          <div class="bg-white p-3.5 rounded-xl shadow-sm border ${isTwoWeekAbsent ? 'border-rose-300' : 'border-slate-100'} flex flex-col justify-between gap-2">
             <div class="flex items-start justify-between">
               <div>
                 <p class="font-bold text-sm text-slate-900">
@@ -568,6 +578,7 @@
       const docId = `${date}_${memberId}`;
       await db.collection("attendance").doc(docId).set({ date, memberId, district, cell, status });
       attendanceMap[memberId] = status;
+      renderFilters();
       renderMembers();
     }
 
