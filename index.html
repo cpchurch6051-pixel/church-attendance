@@ -211,32 +211,6 @@
     let selectedDistrict = "전체";
     let selectedCell = "전체";
 
-    // 교구 및 목장 고정 정렬 순서 (출석부 PDF 순서)
-    const DISTRICT_ORDER = ["1교구", "2교구", "교역자"];
-    const CELL_ORDER = [
-      // 1교구
-      "경춘로", "중앙로1", "중앙로2", "청일", "구청평1", "구청평2",
-      "삼성1", "삼성2", "로얄", "이안", "오대골/발전소", "고성", "시장로",
-      "청수", "삼회", "대성", "설악", "온유",
-      "충성1", "충성2", "충성3", "충성4", "새가족",
-      // 2교구
-      "청구1", "청구2", "청구3", "세양1", "세양2", "세양3",
-      "경남1", "경남2", "안말", "여울길", "아산",
-      "하천1", "하천2", "상천1", "상천2", "현리", "운악", "상면",
-      "임초", "경강", "소망"
-    ];
-
-    function sortByOrder(items, orderList) {
-      return items.sort((a, b) => {
-        const idxA = orderList.indexOf(a);
-        const idxB = orderList.indexOf(b);
-        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-        if (idxA !== -1) return -1;
-        if (idxB !== -1) return 1;
-        return a.localeCompare(b, "ko");
-      });
-    }
-
     function nameToEmail(input) {
       const val = input.replace(/\s+/g, "").trim();
       if (val.includes("@")) return val;
@@ -484,7 +458,13 @@
       const snap = await db.collection("members").get();
       allMembers = [];
       snap.forEach(doc => allMembers.push({ id: doc.id, ...doc.data() }));
-      allMembers.sort((a, b) => (a.name || "").localeCompare(b.name || "", "ko"));
+      // CSV 업로드 순서(order)가 있으면 그 순서를 우선, 같거나 없으면 이름 가나다순
+      allMembers.sort((a, b) => {
+        const orderA = typeof a.order === "number" ? a.order : 999999;
+        const orderB = typeof b.order === "number" ? b.order : 999999;
+        if (orderA !== orderB) return orderA - orderB;
+        return (a.name || "").localeCompare(b.name || "", "ko");
+      });
       await loadAttendance();
     }
 
@@ -545,17 +525,31 @@
       return accessible;
     }
 
+    // CSV 파일에서 처음 등장한 순서(order) 그대로 교구·목장 필터 정렬
+    function getOrderedUnique(members, key) {
+      const firstOrderMap = new Map();
+      members.forEach(m => {
+        const val = m[key];
+        if (!val) return;
+        const ord = typeof m.order === "number" ? m.order : 999999;
+        if (!firstOrderMap.has(val) || ord < firstOrderMap.get(val)) {
+          firstOrderMap.set(val, ord);
+        }
+      });
+      return [...firstOrderMap.entries()]
+        .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0], "ko"))
+        .map(entry => entry[0]);
+    }
+
     function renderFilters() {
       const baseMembers = getBaseMembersForCurrentTab();
-      const rawDistricts = [...new Set(baseMembers.map(m => m.district).filter(Boolean))];
-      const districts = ["전체", ...sortByOrder(rawDistricts, DISTRICT_ORDER)];
+      const districts = ["전체", ...getOrderedUnique(baseMembers, "district")];
       document.getElementById("district-filters").innerHTML = districts.map(d =>
         `<button onclick="selectDistrict('${d}')" class="px-2.5 py-1 text-xs rounded-full font-medium ${selectedDistrict===d ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}">${d}</button>`
       ).join("");
 
       const filteredByDist = selectedDistrict === "전체" ? baseMembers : baseMembers.filter(m => m.district === selectedDistrict);
-      const rawCells = [...new Set(filteredByDist.map(m => m.cell).filter(Boolean))];
-      const cells = ["전체", ...sortByOrder(rawCells, CELL_ORDER)];
+      const cells = ["전체", ...getOrderedUnique(filteredByDist, "cell")];
       document.getElementById("cell-filters").innerHTML = cells.map(c =>
         `<button onclick="selectCell('${c}')" class="px-2.5 py-1 text-xs rounded-full font-medium ${selectedCell===c ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-700'}">${c}</button>`
       ).join("");
@@ -687,8 +681,13 @@
         phone: document.getElementById("m-phone").value.trim(),
         note: document.getElementById("m-note").value.trim()
       };
-      if (id) await db.collection("members").doc(id).update(data);
-      else await db.collection("members").add(data);
+      if (id) {
+        await db.collection("members").doc(id).update(data);
+      } else {
+        const maxOrder = allMembers.reduce((max, m) => Math.max(max, typeof m.order === "number" ? m.order : 0), 0);
+        data.order = maxOrder + 1;
+        await db.collection("members").add(data);
+      }
       closeMemberModal();
       await loadMembers();
     });
@@ -710,12 +709,13 @@
             district: (cols[1] || "").trim(),
             cell: (cols[2] || "").trim(),
             phone: (cols[3] || "").trim(),
-            note: (cols[4] || "").trim()
+            note: (cols[4] || "").trim(),
+            order: i // CSV 줄 번호 그대로 저장
           });
           count++;
         }
         await batch.commit();
-        alert(`${count}명의 성도 명단이 등록되었습니다.`);
+        alert(`${count}명의 성도 명단이 CSV 순서대로 등록되었습니다.`);
         event.target.value = "";
         await loadMembers();
       };
