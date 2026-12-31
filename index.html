@@ -700,49 +700,56 @@
     const isIOS = /iphone|ipad|ipod/.test(ua);
     const isAndroid = ua.includes("android");
     const isKakao = ua.includes("kakaotalk");
+    const isSamsung = ua.includes("samsungbrowser");
 
     function dismissInstallBanner() {
       document.getElementById("install-banner").classList.add("hidden");
     }
 
     if (!isStandalone) {
+      const banner = document.getElementById("install-banner");
+      const titleEl = document.getElementById("install-title");
+      const descEl = document.getElementById("install-desc");
+      const btn = document.getElementById("btn-install-app");
+
       if (isKakao) {
         if (isAndroid) {
-          // 갤럭시: 카톡 링크 클릭 시 기본 브라우저(크롬/삼성인터넷)로 자동 전환
           location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
         } else {
-          // 아이폰: 카톡 인앱 브라우저에서 Safari 열기 안내
-          const banner = document.getElementById("install-banner");
-          document.getElementById("install-title").innerText = "🌐 Safari 브라우저로 열어주세요";
-          document.getElementById("install-desc").innerText = "오른쪽 아래(…) → 'Safari로 열기'를 누르면 홈 화면에 추가할 수 있습니다.";
+          titleEl.innerText = "🌐 Safari 브라우저로 열어주세요";
+          descEl.innerText = "오른쪽 아래(…) → 'Safari로 열기'를 누르면 홈 화면에 추가할 수 있습니다.";
           banner.classList.remove("hidden");
         }
       } else {
-        // 일반 브라우저(크롬/삼성인터넷): 원클릭 설치 버튼 활성화
+        // 1) 크롬 등 원클릭 설치가 지원되는 경우
         window.addEventListener("beforeinstallprompt", (e) => {
           e.preventDefault();
           deferredPrompt = e;
-          const banner = document.getElementById("install-banner");
-          const btn = document.getElementById("btn-install-app");
-          document.getElementById("install-desc").innerText = "오른쪽 [설치] 버튼을 누르면 바탕화면에 바로 추가됩니다.";
+          titleEl.innerText = "📱 휴대폰 바탕화면에 추가하기";
+          descEl.innerText = "오른쪽 [설치] 버튼을 누르면 바탕화면에 바로 추가됩니다.";
           btn.classList.remove("hidden");
           banner.classList.remove("hidden");
         });
 
-        document.getElementById("btn-install-app").addEventListener("click", async () => {
+        btn.addEventListener("click", async () => {
           if (!deferredPrompt) return;
           deferredPrompt.prompt();
           const { outcome } = await deferredPrompt.userChoice;
-          if (outcome === "accepted") {
-            dismissInstallBanner();
-          }
+          if (outcome === "accepted") dismissInstallBanner();
           deferredPrompt = null;
         });
 
-        // 아이폰 사파리: 홈 화면 추가 안내
+        // 2) 삼성 인터넷: 자체 안내 표시 (원클릭 신호가 안 올 경우 대비)
+        if (isSamsung) {
+          titleEl.innerText = "📱 홈 화면에 추가하기";
+          descEl.innerText = "오른쪽 아래(≡) → '현재 페이지 추가' → '홈 화면'을 눌러주세요.";
+          banner.classList.remove("hidden");
+        }
+
+        // 3) 아이폰 사파리
         if (isIOS) {
-          const banner = document.getElementById("install-banner");
-          document.getElementById("install-desc").innerText = "화면 아래 공유 버튼(□↑) → '홈 화면에 추가'를 눌러주세요.";
+          titleEl.innerText = "📱 홈 화면에 추가하기";
+          descEl.innerText = "화면 아래 공유 버튼(□↑) → '홈 화면에 추가'를 눌러주세요.";
           banner.classList.remove("hidden");
         }
       }
