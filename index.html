@@ -33,8 +33,8 @@
       <!-- 로그인 폼 -->
       <form id="login-form" class="space-y-4">
         <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1">이메일</label>
-          <input id="login-email" type="email" required placeholder="leader@church.org" class="w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <label class="block text-xs font-medium text-slate-600 mb-1">이름 (기존 관리자는 이메일 가능)</label>
+          <input id="login-id" type="text" required placeholder="예: 홍길동 (동명이인은 홍길동2)" class="w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">비밀번호</label>
@@ -50,26 +50,27 @@
           <input id="signup-code" type="text" required placeholder="초대 코드 입력" class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1">성함 및 직분</label>
-          <input id="signup-name" type="text" required placeholder="예: 홍길동 목자" class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <label class="block text-xs font-medium text-slate-600 mb-1">이름 (로그인 아이디로 사용됩니다)</label>
+          <input id="signup-name" type="text" required placeholder="예: 홍길동 (동명이인은 홍길동2)" class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">직분</label>
+          <input id="signup-title" type="text" placeholder="예: 목자, 대목자, 목사, 총무" class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="block text-xs font-medium text-slate-600 mb-1">담당 교구</label>
             <select id="signup-district" class="w-full px-2 py-2 border rounded-lg text-sm bg-white">
+              <option value="1교구 목자">1교구 목자</option>
               <option value="1교구">1교구</option>
               <option value="2교구">2교구</option>
-              <option value="전체">전체 (교역자/총무)</option>
+              <option value="교역자">교역자</option>
             </select>
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-600 mb-1">담당 목장/구역</label>
             <input id="signup-cell" type="text" placeholder="예: 경춘로 (없으면 전체)" class="w-full px-3 py-2 border rounded-lg text-sm" />
           </div>
-        </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1">이메일</label>
-          <input id="signup-email" type="email" required placeholder="로그인에 사용할 이메일" class="w-full px-3 py-2 border rounded-lg text-sm" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">비밀번호 (6자 이상)</label>
@@ -96,7 +97,6 @@
 
   <!-- 메인 앱 화면 -->
   <div id="app-view" class="hidden max-w-4xl mx-auto p-4 pb-20">
-    <!-- 상단 바 -->
     <header class="flex items-center justify-between bg-white p-4 rounded-xl shadow-sm mb-4 border border-slate-100">
       <div>
         <h1 class="text-lg font-bold text-slate-900">청평교회 출석부</h1>
@@ -110,7 +110,6 @@
       </div>
     </header>
 
-    <!-- 관리자 전용: 회원 승인/관리 섹션 -->
     <section id="admin-users-section" class="hidden bg-white p-4 rounded-xl shadow-sm mb-4 border border-indigo-100">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-bold text-indigo-900">가입 신청 및 권한 관리</h2>
@@ -119,7 +118,6 @@
       <div id="users-list" class="space-y-2 max-h-96 overflow-y-auto"></div>
     </section>
 
-    <!-- 출석부 컨트롤 -->
     <section class="bg-white p-4 rounded-xl shadow-sm mb-4 border border-slate-100 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
@@ -131,7 +129,6 @@
         </div>
       </div>
 
-      <!-- 관리자 도구 -->
       <div id="admin-tools" class="hidden flex flex-wrap gap-2 pt-2 border-t border-slate-100">
         <label class="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">
           CSV 파일 올리기
@@ -140,12 +137,10 @@
         <button onclick="openMemberModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">+ 성도 추가</button>
       </div>
 
-      <!-- 교구 / 목장 필터 -->
       <div id="district-filters" class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100"></div>
       <div id="cell-filters" class="flex flex-wrap gap-1.5"></div>
     </section>
 
-    <!-- 성도 카드 목록 -->
     <div id="members-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
   </div>
 
@@ -169,17 +164,15 @@
   </div>
 
   <script>
-    // ▼ 1. 기존 index.html에 있는 본인 Firebase 설정값으로 교체하세요 ▼
     const firebaseConfig = {
-  apiKey: "AIzaSyDJb9VBBgiIFh-7ZnmUHwSfMSxJKPVkbno",
-  authDomain: "cheongpyeong-attendance.firebaseapp.com",
-  projectId: "cheongpyeong-attendance",
-  storageBucket: "cheongpyeong-attendance.firebasestorage.app",
-  messagingSenderId: "366357980162",
-  appId: "1:366357980162:web:3091566ce33b0f4c8d731b"
+      apiKey: "AIzaSyDJb9VBBgiIFh-7ZnmUHwSfMSxJKPVkbno",
+      authDomain: "cheongpyeong-attendance.firebaseapp.com",
+      projectId: "cheongpyeong-attendance",
+      storageBucket: "cheongpyeong-attendance.firebasestorage.app",
+      messagingSenderId: "366357980162",
+      appId: "1:366357980162:web:3091566ce33b0f4c8d731b"
     };
 
-    // ▼ 2. 단체 카톡방에 공지할 비밀 초대 코드 (원하는 문구로 변경 가능) ▼
     const INVITE_CODE = "cp2026!";
 
     firebase.initializeApp(firebaseConfig);
@@ -192,7 +185,14 @@
     let selectedDistrict = "전체";
     let selectedCell = "전체";
 
-    // 최근 주일 날짜 계산
+    function nameToEmail(input) {
+      const val = input.replace(/\s+/g, "").trim();
+      if (val.includes("@")) return val;
+      const bytes = new TextEncoder().encode(val);
+      const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+      return `u${hex}@cheongpyeong.org`;
+    }
+
     function getLatestSunday() {
       const d = new Date();
       d.setDate(d.getDate() - d.getDay());
@@ -200,7 +200,6 @@
     }
     document.getElementById("date-picker").value = getLatestSunday();
 
-    // 탭 전환
     function switchAuthTab(tab) {
       const isLogin = tab === "login";
       document.getElementById("login-form").classList.toggle("hidden", !isLogin);
@@ -214,21 +213,18 @@
       document.getElementById("auth-error").innerText = "";
     }
 
-    // 로그인
     document.getElementById("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       document.getElementById("auth-error").innerText = "";
+      const email = nameToEmail(document.getElementById("login-id").value);
+      const pw = document.getElementById("login-password").value;
       try {
-        await auth.signInWithEmailAndPassword(
-          document.getElementById("login-email").value.trim(),
-          document.getElementById("login-password").value
-        );
+        await auth.signInWithEmailAndPassword(email, pw);
       } catch (err) {
-        document.getElementById("auth-error").innerText = "이메일 또는 비밀번호를 확인해 주세요.";
+        document.getElementById("auth-error").innerText = "이름 또는 비밀번호를 확인해 주세요.";
       }
     });
 
-    // 가입 신청
     document.getElementById("signup-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const errEl = document.getElementById("auth-error");
@@ -238,29 +234,34 @@
         errEl.innerText = "초대 코드가 올바르지 않습니다. 단톡방 공지를 확인해 주세요.";
         return;
       }
-      const name = document.getElementById("signup-name").value.trim();
+      const rawName = document.getElementById("signup-name").value.trim();
+      const title = document.getElementById("signup-title").value.trim();
+      const displayName = title ? `${rawName} ${title}` : rawName;
+      const email = nameToEmail(rawName);
       const district = document.getElementById("signup-district").value;
       const cell = document.getElementById("signup-cell").value.trim() || "전체";
-      const email = document.getElementById("signup-email").value.trim();
       const pw = document.getElementById("signup-password").value;
 
       try {
         const cred = await auth.createUserWithEmailAndPassword(email, pw);
         await db.collection("users").doc(cred.user.uid).set({
-          name, email, district, cell,
+          name: displayName,
+          loginName: rawName,
+          email,
+          district,
+          cell,
           role: "pending",
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
       } catch (err) {
         errEl.innerText = err.code === "auth/email-already-in-use"
-          ? "이미 가입된 이메일입니다. 로그인 탭을 이용해 주세요."
+          ? "이미 같은 이름으로 가입되어 있습니다. 동명이인이면 이름 뒤에 숫자를 붙여주세요 (예: 홍길동2)."
           : "가입 신청 중 오류: " + err.message;
       }
     });
 
     function logout() { auth.signOut(); }
 
-    // 인증 상태 감지
     auth.onAuthStateChanged(async (user) => {
       document.getElementById("loading-view").classList.add("hidden");
       if (!user) {
@@ -302,7 +303,6 @@
       await loadMembers();
     });
 
-    // 관리자: 회원/승인 목록 불러오기
     function toggleAdminUsers() {
       document.getElementById("admin-users-section").classList.toggle("hidden");
     }
@@ -322,14 +322,13 @@
       badge.innerText = pendingCount;
       badge.classList.toggle("hidden", pendingCount === 0);
 
-      const container = document.getElementById("users-list");
-      container.innerHTML = list.map(u => {
+      document.getElementById("users-list").innerHTML = list.map(u => {
         const isPending = u.role === "pending";
         return `
           <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg border ${isPending ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'}">
             <div>
               <p class="text-xs font-bold">${u.name || '-'} ${isPending ? '<span class="text-amber-600">[승인 대기]</span>' : ''}</p>
-              <p class="text-[11px] text-slate-500">${u.email || ''} · ${u.district || '전체'} / ${u.cell || '전체'}</p>
+              <p class="text-[11px] text-slate-500">로그인명: ${u.loginName || u.email || ''} · ${u.district || '전체'} / ${u.cell || '전체'}</p>
             </div>
             <div class="flex items-center gap-1.5">
               <select id="role-${u.uid}" class="text-xs border rounded px-1.5 py-1 bg-white">
@@ -351,7 +350,6 @@
       loadUsersList();
     }
 
-    // 성도 명단 로드
     async function loadMembers() {
       const snap = await db.collection("members").get();
       allMembers = [];
@@ -373,11 +371,12 @@
     }
 
     function getAccessibleMembers() {
-      if (currentUserData.role === "admin") return allMembers;
+      if (currentUserData.role === "admin" || currentUserData.district === "교역자") return allMembers;
+      const targetDistrict = (currentUserData.district || "").replace(" 목자", "").trim();
       if (currentUserData.role === "district") {
-        return allMembers.filter(m => m.district === currentUserData.district);
+        return allMembers.filter(m => m.district === targetDistrict);
       }
-      return allMembers.filter(m => m.district === currentUserData.district && m.cell === currentUserData.cell);
+      return allMembers.filter(m => m.district === targetDistrict && m.cell === currentUserData.cell);
     }
 
     function renderFilters() {
@@ -456,7 +455,6 @@
       renderMembers();
     }
 
-    // 성도 추가/수정 모달
     function openMemberModal(m = null) {
       document.getElementById("member-modal").classList.remove("hidden");
       document.getElementById("modal-title").innerText = m ? "성도 정보 수정" : "성도 추가";
@@ -485,7 +483,6 @@
       await loadMembers();
     });
 
-    // CSV 업로드
     function handleCSVUpload(event) {
       const file = event.target.files[0];
       if (!file) return;
