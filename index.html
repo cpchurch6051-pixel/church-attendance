@@ -702,11 +702,18 @@
     const isKakao = ua.includes("kakaotalk");
     const isSamsung = ua.includes("samsungbrowser");
 
+    const isBannerDismissed = localStorage.getItem("cp_install_banner_dismissed") === "true";
+
     function dismissInstallBanner() {
       document.getElementById("install-banner").classList.add("hidden");
+      localStorage.setItem("cp_install_banner_dismissed", "true");
     }
 
-    if (!isStandalone) {
+    window.addEventListener("appinstalled", () => {
+      dismissInstallBanner();
+    });
+
+    if (!isStandalone && !isBannerDismissed) {
       const banner = document.getElementById("install-banner");
       const titleEl = document.getElementById("install-title");
       const descEl = document.getElementById("install-desc");
@@ -721,7 +728,6 @@
           banner.classList.remove("hidden");
         }
       } else {
-        // 1) 크롬 등 원클릭 설치가 지원되는 경우
         window.addEventListener("beforeinstallprompt", (e) => {
           e.preventDefault();
           deferredPrompt = e;
@@ -739,14 +745,12 @@
           deferredPrompt = null;
         });
 
-        // 2) 삼성 인터넷: 자체 안내 표시 (원클릭 신호가 안 올 경우 대비)
         if (isSamsung) {
           titleEl.innerText = "📱 홈 화면에 추가하기";
           descEl.innerText = "오른쪽 아래(≡) → '현재 페이지 추가' → '홈 화면'을 눌러주세요.";
           banner.classList.remove("hidden");
         }
 
-        // 3) 아이폰 사파리
         if (isIOS) {
           titleEl.innerText = "📱 홈 화면에 추가하기";
           descEl.innerText = "화면 아래 공유 버튼(□↑) → '홈 화면에 추가'를 눌러주세요.";
