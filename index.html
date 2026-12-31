@@ -27,7 +27,7 @@
     <div class="bg-white rounded-2xl shadow-lg w-full max-w-md p-6 border border-slate-100">
       <div class="text-center mb-6">
         <h1 class="text-2xl font-bold text-slate-900">청평교회 출석부</h1>
-        <p class="text-xs text-slate-500 mt-1">목사 · 교구총무 · 목자/총무 전용</p>
+        <p class="text-xs text-slate-500 mt-1">목사 · 교구총무 · 목자장 · 목자/총무 전용</p>
       </div>
 
       <!-- 탭 버튼 -->
@@ -61,7 +61,7 @@
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-600 mb-1">직분</label>
-          <input id="signup-title" type="text" placeholder="예: 목자, 교구총무, 목사, 총무" class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <input id="signup-title" type="text" placeholder="예: 목자, 목자장, 교구총무, 목사, 총무" class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
@@ -74,7 +74,7 @@
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-600 mb-1">담당 목장/구역</label>
-            <input id="signup-cell" type="text" placeholder="예: 경춘로 (없으면 전체)" class="w-full px-3 py-2 border rounded-lg text-sm" />
+            <input id="signup-cell" type="text" placeholder="여러 개는 쉼표(,)로 구분" class="w-full px-3 py-2 border rounded-lg text-sm" />
           </div>
         </div>
         <div>
@@ -117,10 +117,11 @@
 
     <!-- 관리자 전용 회원 승인/관리 패널 -->
     <section id="admin-users-section" class="hidden bg-white p-4 rounded-xl shadow-sm mb-4 border border-indigo-100">
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="text-sm font-bold text-indigo-900">가입 신청 및 권한 관리</h2>
+      <div class="flex items-center justify-between mb-1">
+        <h2 class="text-sm font-bold text-indigo-900">가입 신청 및 권한 · 담당 목장 관리</h2>
         <button onclick="loadUsersList()" class="text-xs text-indigo-600 underline">새로고침</button>
       </div>
+      <p class="text-[11px] text-slate-500 mb-3">목자장처럼 여러 목장을 맡은 경우 <b>담당 목장</b> 칸에 쉼표(,)로 구분해 입력하세요. (예: 경춘로, 청구3, 사랑)</p>
       <div id="users-list" class="space-y-2 max-h-96 overflow-y-auto"></div>
     </section>
 
@@ -348,6 +349,7 @@
       const roleLabel = {
         admin: "관리자",
         district_secretary: "교구총무",
+        cell_director: "목자장",
         leader: "목자/총무"
       }[currentUserData.role] || "";
       document.getElementById("user-badge").innerText =
@@ -383,21 +385,34 @@
       document.getElementById("users-list").innerHTML = list.map(u => {
         const isPending = u.role === "pending";
         const isSelf = currentUserData && u.uid === currentUserData.uid;
+        const safeDistrict = (u.district || "1교구").replace(/"/g, "&quot;");
+        const safeCell = (u.cell || "").replace(/"/g, "&quot;");
         return `
-          <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg border ${isPending ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'}">
-            <div>
-              <p class="text-xs font-bold">${u.name || '-'} ${isPending ? '<span class="text-amber-600">[승인 대기]</span>' : ''} ${isSelf ? '<span class="text-blue-600">[본인]</span>' : ''}</p>
-              <p class="text-[11px] text-slate-500">로그인명: ${u.loginName || u.email || ''} · ${u.district || '전체'} / ${u.cell || '전체'}</p>
+          <div class="p-3 rounded-lg border ${isPending ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'} space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-bold">${u.name || '-'} ${isPending ? '<span class="text-amber-600">[승인 대기]</span>' : ''} ${isSelf ? '<span class="text-blue-600">[본인]</span>' : ''}</p>
+                <p class="text-[11px] text-slate-500">로그인명: ${u.loginName || u.email || ''}</p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <select id="role-${u.uid}" class="text-xs border rounded px-1.5 py-1 bg-white">
+                  <option value="pending" ${u.role==='pending'?'selected':''}>대기</option>
+                  <option value="leader" ${u.role==='leader'?'selected':''}>목자/총무</option>
+                  <option value="cell_director" ${u.role==='cell_director'?'selected':''}>목자장</option>
+                  <option value="district_secretary" ${u.role==='district_secretary'?'selected':''}>교구총무</option>
+                  <option value="admin" ${u.role==='admin'?'selected':''}>관리자</option>
+                </select>
+                <button onclick="updateUserRole('${u.uid}')" class="px-2.5 py-1 text-xs font-semibold rounded bg-indigo-600 text-white">저장</button>
+                ${isSelf ? '' : `<button onclick="deleteUser('${u.uid}', '${(u.name || '').replace(/'/g, "\\'")}')" class="px-2.5 py-1 text-xs font-semibold rounded bg-rose-500 hover:bg-rose-600 text-white">삭제</button>`}
+              </div>
             </div>
-            <div class="flex items-center gap-1.5">
-              <select id="role-${u.uid}" class="text-xs border rounded px-1.5 py-1 bg-white">
-                <option value="pending" ${u.role==='pending'?'selected':''}>대기</option>
-                <option value="leader" ${u.role==='leader'?'selected':''}>목자/총무</option>
-                <option value="district_secretary" ${u.role==='district_secretary'?'selected':''}>교구총무</option>
-                <option value="admin" ${u.role==='admin'?'selected':''}>관리자</option>
+            <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/70">
+              <select id="dist-${u.uid}" class="text-xs border rounded px-1.5 py-1 bg-white">
+                <option value="1교구" ${safeDistrict==='1교구'?'selected':''}>1교구</option>
+                <option value="2교구" ${safeDistrict==='2교구'?'selected':''}>2교구</option>
+                <option value="교역자" ${safeDistrict==='교역자'?'selected':''}>교역자</option>
               </select>
-              <button onclick="updateUserRole('${u.uid}')" class="px-2.5 py-1 text-xs font-semibold rounded bg-indigo-600 text-white">저장</button>
-              ${isSelf ? '' : `<button onclick="deleteUser('${u.uid}', '${(u.name || '').replace(/'/g, "\\'")}')" class="px-2.5 py-1 text-xs font-semibold rounded bg-rose-500 hover:bg-rose-600 text-white">삭제</button>`}
+              <input id="cell-${u.uid}" type="text" value="${safeCell}" placeholder="담당 목장 (여러 개는 쉼표로 구분)" class="flex-1 min-w-[160px] text-xs border rounded px-2 py-1 bg-white" />
             </div>
           </div>`;
       }).join("");
@@ -405,8 +420,14 @@
 
     async function updateUserRole(uid) {
       const newRole = document.getElementById(`role-${uid}`).value;
-      await db.collection("users").doc(uid).update({ role: newRole });
-      alert("권한이 저장되었습니다.");
+      const newDistrict = document.getElementById(`dist-${uid}`).value;
+      const newCell = document.getElementById(`cell-${uid}`).value.trim() || "전체";
+      await db.collection("users").doc(uid).update({
+        role: newRole,
+        district: newDistrict,
+        cell: newCell
+      });
+      alert("권한 및 담당 교구/목장이 저장되었습니다.");
       loadUsersList();
     }
 
@@ -472,7 +493,19 @@
       ) {
         return allMembers;
       }
+
       const targetDistrict = (currentUserData.district || "").replace(" 목자", "").trim();
+
+      // 목자장: 쉼표(,)로 구분된 여러 목장 열람
+      if (currentUserData.role === "cell_director") {
+        const allowedCells = (currentUserData.cell || "")
+          .split(",")
+          .map(c => c.trim())
+          .filter(Boolean);
+        return allMembers.filter(m => m.district === targetDistrict && allowedCells.includes(m.cell));
+      }
+
+      // 일반 목자/총무: 본인 담당 1개 목장만 열람
       return allMembers.filter(m => m.district === targetDistrict && m.cell === currentUserData.cell);
     }
 
