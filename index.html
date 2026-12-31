@@ -329,10 +329,11 @@
 
       document.getElementById("users-list").innerHTML = list.map(u => {
         const isPending = u.role === "pending";
+        const isSelf = currentUserData && u.uid === currentUserData.uid;
         return `
           <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg border ${isPending ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'}">
             <div>
-              <p class="text-xs font-bold">${u.name || '-'} ${isPending ? '<span class="text-amber-600">[승인 대기]</span>' : ''}</p>
+              <p class="text-xs font-bold">${u.name || '-'} ${isPending ? '<span class="text-amber-600">[승인 대기]</span>' : ''} ${isSelf ? '<span class="text-blue-600">[본인]</span>' : ''}</p>
               <p class="text-[11px] text-slate-500">로그인명: ${u.loginName || u.email || ''} · ${u.district || '전체'} / ${u.cell || '전체'}</p>
             </div>
             <div class="flex items-center gap-1.5">
@@ -344,6 +345,7 @@
                 <option value="admin" ${u.role==='admin'?'selected':''}>관리자</option>
               </select>
               <button onclick="updateUserRole('${u.uid}')" class="px-2.5 py-1 text-xs font-semibold rounded bg-indigo-600 text-white">저장</button>
+              ${isSelf ? '' : `<button onclick="deleteUser('${u.uid}', '${(u.name || '').replace(/'/g, "\\'")}')" class="px-2.5 py-1 text-xs font-semibold rounded bg-rose-500 hover:bg-rose-600 text-white">삭제</button>`}
             </div>
           </div>`;
       }).join("");
@@ -354,6 +356,17 @@
       await db.collection("users").doc(uid).update({ role: newRole });
       alert("권한이 저장되었습니다.");
       loadUsersList();
+    }
+
+    async function deleteUser(uid, name) {
+      if (!confirm(`'${name}'님의 접속 권한을 삭제하시겠습니까?\n(성도 출석부 명단은 그대로 유지됩니다.)`)) return;
+      try {
+        await db.collection("users").doc(uid).delete();
+        alert(`'${name}'님의 접속 권한이 삭제되었습니다.`);
+        loadUsersList();
+      } catch (err) {
+        alert("삭제 중 오류가 발생했습니다: " + err.message);
+      }
     }
 
     async function loadMembers() {
