@@ -178,6 +178,8 @@
         </label>
         <button onclick="openMemberModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">+ 성도 추가</button>
         <button onclick="openScanModal()" class="bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">📷 종이 출석부 스캔</button>
+        <button onclick="downloadAbsentCSV()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">📥 결석자 엑셀(CSV)</button>
+        <button onclick="downloadAbsentDOC()" class="bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-2 rounded-lg">📄 결석자 한글/워드(DOC)</button>
       </div>
 
       <div id="district-filters" class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100"></div>
@@ -932,6 +934,155 @@
         event.target.value = "";
       };
       reader.readAsText(file, "UTF-8");
+    }
+
+    // --- 결석자 공통 정렬/추출 ---
+    function getSortedAbsentMembers(date) {
+      return getAccessibleMembers()
+        .filter(m => attendanceMap[m.id] === "결석")
+        .sort((a, b) => {
+          const orderA = typeof a.order === "number" ? a.order : 999999;
+          const orderB = typeof b.order === "number" ? b.order : 999999;
+          if (a.district !== b.district) return (a.district || "").localeCompare(b.district || "", "ko");
+          if (a.cell !== b.cell) return (a.cell || "").localeCompare(b.cell || "", "ko");
+          return orderA - orderB;
+        });
+    }
+
+    // --- 결석자 엑셀(CSV) 다운로드 ---
+    function downloadAbsentCSV() {
+      const date = document.getElementById("date-picker").value;
+      if (!date) {
+        alert("기준 주일을 먼저 선택해 주세요.");
+        return;
+      }
+
+      const absents = getSortedAbsentMembers(date);
+      if (absents.length === 0) {
+        alert(`${date} 날짜에 결석으로 체크된 성도가 없습니다.`);
+        return;
+      }
+
+      const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const header = ["기준주일", "교구", "목장", "이름", "전화번호", "연속결석", "비고"];
+      const rows = absents.map(m => {
+        const weeks = getConsecutiveAbsentWeeks(m.id, date);
+        return [
+          date,
+          m.district || "",
+          m.cell || "",
+          m.name || "",
+          m.phone || "",
+          weeks > 0 ? `${weeks}주 결석` : "1주 결석",
+          m.note || ""
+        ].map(csvEscape).join(",");
+      });
+
+      const csvContent = "\uFEFF" + [header.join(","), ...rows].join("\r\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `결석자명단_${date}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // --- 결석자 한글/워드 호환 문서(.doc) 다운로드 ---
+    function downloadAbsentDOC() {
+      const date = document.getElementById("date-picker").value;
+      if (!date) {
+        alert("기준 주일을 먼저 선택해 주세요.");
+        return;
+      }
+
+      const absents = getSortedAbsentMembers(date);
+      if (absents.length === 0) {
+        alert(`${date} 날짜에 결석으로 체크된 성도가 없습니다.`);
+        return;
+      }
+
+      // 교구별 그룹핑
+      const byDistrict = {};
+      absents.forEach(m => {
+        const dist = m.district || "미지정";
+        if (!byDistrict[dist]) byDistrict[dist] = [];
+        byDistrict[dist].push(m);
+      });
+
+      const esc = (s) => String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+
+      let sectionsHtml = "";
+      Object.keys(byDistrict).forEach(dist => {
+        const list = byDistrict[dist];
+        const rowsHtml = list.map((m, idx) => {
+          const weeks = getConsecutiveAbsentWeeks(m.id, date);
+          const weekLabel = weeks > 0 ? `${weeks}주 결석` : "1주 결석";
+          const weekStyle = weeks >= 2 ? "color:#dc2626;font-weight:bold;" : "";
+          return `
+            <tr>
+              <td style="border:1px solid #888;padding:6px 8px;text-align:center;">${idx + 1}</td>
+              <td style="border:1px solid #888;padding:6px 8px;text-align:center;">${esc(m.cell)}</td>
+              <td style="border:1px solid #888;padding:6px 8px;text-align:center;font-weight:bold;">${esc(m.name)}</td>
+              <td style="border:1px solid #888;padding:6px 8px;text-align:center;">${esc(m.phone)}</td>
+              <td style="border:1px solid #888;padding:6px 8px;text-align:center;${weekStyle}">${esc(weekLabel)}</td>
+              <td style="border:1px solid #888;padding:6px 8px;">${esc(m.note)}</td>
+            </tr>
+          `;
+        }).join("");
+
+        sectionsHtml += `
+          <h2 style="font-size:14pt;margin:18px 0 8px 0;color:#1e293b;">■ ${esc(dist)} (결석 ${list.length}명)</h2>
+          <table style="border-collapse:collapse;width:100%;font-size:10pt;">
+            <thead>
+              <tr style="background-color:#f1f5f9;">
+                <th style="border:1px solid #888;padding:6px 8px;width:45px;">번호</th>
+                <th style="border:1px solid #888;padding:6px 8px;width:90px;">목장</th>
+                <th style="border:1px solid #888;padding:6px 8px;width:110px;">이름</th>
+                <th style="border:1px solid #888;padding:6px 8px;width:120px;">전화번호</th>
+                <th style="border:1px solid #888;padding:6px 8px;width:85px;">연속결석</th>
+                <th style="border:1px solid #888;padding:6px 8px;">비고</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        `;
+      });
+
+      const docHtml = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:w="urn:schemas-microsoft-com:office:word"
+              xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta charset="utf-8" />
+          <title>청평교회 결석자 명단 (${esc(date)})</title>
+        </head>
+        <body style="font-family:'Malgun Gothic','맑은 고딕',sans-serif;line-height:1.4;">
+          <h1 style="font-size:18pt;text-align:center;margin-bottom:6px;">청평교회 결석자 명단</h1>
+          <p style="font-size:10pt;text-align:center;color:#475569;margin-top:0;">
+            기준 주일: ${esc(date)} / 총 결석: ${absents.length}명
+          </p>
+          ${sectionsHtml}
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(["\uFEFF" + docHtml], { type: "application/msword;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `결석자명단_${date}.doc`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
     }
 
     // --- 종이 출석부 AI 스캔 기능 (Vercel 서버리스 API 연동) ---
