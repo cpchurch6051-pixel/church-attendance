@@ -172,7 +172,26 @@
         <button onclick="downloadAbsentDOC()" class="bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-2 rounded-lg">📄 결석자 한글/워드(DOC)</button>
       </div>
 
-      <div id="district-filters" class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100"></div>
+      <!-- 성도 검색창 -->
+      <div class="relative pt-2 border-t border-slate-100">
+        <input
+          id="member-search-input"
+          type="text"
+          oninput="renderMembers()"
+          placeholder="🔍 성도 이름, 전화번호, 목장명, 비고로 검색..."
+          class="w-full pl-3 pr-14 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+        <button
+          id="btn-clear-search"
+          type="button"
+          onclick="clearMemberSearch()"
+          class="hidden absolute right-2 top-[calc(50%+4px)] -translate-y-1/2 px-2 py-0.5 text-xs font-semibold rounded bg-slate-200 hover:bg-slate-300 text-slate-600"
+        >
+          지우기
+        </button>
+      </div>
+
+      <div id="district-filters" class="flex flex-wrap gap-1.5"></div>
       <div id="cell-filters" class="flex flex-wrap gap-1.5"></div>
     </section>
 
@@ -342,6 +361,12 @@
 
     function canCheckAttendance() {
       return currentUserData && (currentUserData.role === "admin" || currentUserData.role === "district_secretary");
+    }
+
+    function clearMemberSearch() {
+      const input = document.getElementById("member-search-input");
+      if (input) input.value = "";
+      renderMembers();
     }
 
     function initYearSelect() {
@@ -825,9 +850,23 @@
       const totalVisitCount = accessible.filter(m => getConsecutiveAbsentWeeks(m.id, date) >= 2).length;
       document.getElementById("visit-count-badge").innerText = totalVisitCount;
 
+      const rawQuery = document.getElementById("member-search-input")?.value || "";
+      const query = rawQuery.replace(/\s+/g, "").toLowerCase();
+      const clearBtn = document.getElementById("btn-clear-search");
+      if (clearBtn) clearBtn.classList.toggle("hidden", rawQuery.trim().length === 0);
+
       let list = getBaseMembersForCurrentTab();
       if (selectedDistrict !== "전체") list = list.filter(m => m.district === selectedDistrict);
       if (selectedCell !== "전체") list = list.filter(m => m.cell === selectedCell);
+
+      if (query) {
+        list = list.filter(m => {
+          const target = `${m.name || ""}${m.district || ""}${m.cell || ""}${m.phone || ""}${m.note || ""}`
+            .replace(/\s+/g, "")
+            .toLowerCase();
+          return target.includes(query);
+        });
+      }
 
       if (currentMainTab === "visit") {
         const doneCount = list.filter(m => !!visitMap[m.id]).length;
@@ -848,7 +887,7 @@
       if (list.length === 0) {
         document.getElementById("members-list").innerHTML = `
           <div class="col-span-full bg-white p-8 rounded-xl border border-slate-100 text-center text-sm text-slate-400">
-            ${currentMainTab === "visit" ? "2주 이상 연속 결석한 전화심방요청 대상자가 없습니다." : "표시할 성도 명단이 없습니다."}
+            ${query ? `'${rawQuery}' 검색 결과가 없습니다.` : (currentMainTab === "visit" ? "2주 이상 연속 결석한 전화심방요청 대상자가 없습니다." : "표시할 성도 명단이 없습니다.")}
           </div>`;
         return;
       }
