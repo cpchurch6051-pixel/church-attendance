@@ -140,16 +140,6 @@
       <div id="perfect-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-96 overflow-y-auto"></div>
     </section>
 
-    <!-- 관리자 전용 회원 승인/관리 패널 -->
-    <section id="admin-users-section" class="hidden bg-white p-4 rounded-xl shadow-sm mb-4 border border-indigo-100">
-      <div class="flex items-center justify-between mb-1">
-        <h2 class="text-sm font-bold text-indigo-900">가입 신청 및 권한 · 담당 목장 관리</h2>
-        <button onclick="loadUsersList()" class="text-xs text-indigo-600 underline">새로고침</button>
-      </div>
-      <p class="text-[11px] text-slate-500 mb-3">목자장처럼 여러 목장을 맡은 경우 <b>담당 목장</b> 칸에 쉼표(,)로 구분해 입력하세요. (예: 경춘로, 청구3, 사랑)</p>
-      <div id="users-list" class="space-y-2 max-h-96 overflow-y-auto"></div>
-    </section>
-
     <!-- 상단 탭: 전체 출석부 / 전화심방요청 -->
     <div class="flex rounded-xl bg-slate-200/70 p-1 mb-4">
       <button id="view-tab-all" onclick="switchMainTab('all')" class="flex-1 py-2 text-sm font-semibold rounded-lg bg-white shadow text-slate-900">
@@ -187,6 +177,37 @@
     </section>
 
     <div id="members-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+  </div>
+
+  <!-- 관리자 전용 회원 승인/관리 모달 (팝업) -->
+  <div id="admin-users-section" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl w-full max-w-2xl p-5 shadow-2xl max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between mb-2">
+        <div>
+          <h2 class="text-base font-bold text-indigo-900">가입 신청 및 권한 · 담당 목장 관리</h2>
+          <p class="text-[11px] text-slate-500 mt-0.5">목자장처럼 여러 목장을 맡은 경우 <b>담당 목장</b> 칸에 쉼표(,)로 구분해 입력하세요.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="loadUsersList()" class="text-xs text-indigo-600 font-semibold underline">새로고침</button>
+          <button onclick="toggleAdminUsers()" class="px-2.5 py-1 text-xs rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">닫기</button>
+        </div>
+      </div>
+
+      <!-- 검색창 + 상태 필터 탭 -->
+      <div class="space-y-2 pb-3 border-b border-slate-100">
+        <input id="user-search-input" type="text" oninput="renderUsersList()" placeholder="이름, 로그인명, 교구, 담당 목장으로 검색..." class="w-full px-3 py-2 border rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <div id="user-role-filters" class="flex flex-wrap gap-1.5">
+          <button onclick="setUserFilter('all')" data-filter="all" class="user-filter-btn px-2.5 py-1 text-xs rounded-full font-semibold bg-indigo-600 text-white">전체</button>
+          <button onclick="setUserFilter('pending')" data-filter="pending" class="user-filter-btn px-2.5 py-1 text-xs rounded-full font-semibold bg-slate-100 text-slate-600">승인 대기</button>
+          <button onclick="setUserFilter('admin')" data-filter="admin" class="user-filter-btn px-2.5 py-1 text-xs rounded-full font-semibold bg-slate-100 text-slate-600">관리자</button>
+          <button onclick="setUserFilter('district_secretary')" data-filter="district_secretary" class="user-filter-btn px-2.5 py-1 text-xs rounded-full font-semibold bg-slate-100 text-slate-600">교구총무</button>
+          <button onclick="setUserFilter('cell_director')" data-filter="cell_director" class="user-filter-btn px-2.5 py-1 text-xs rounded-full font-semibold bg-slate-100 text-slate-600">목자장</button>
+          <button onclick="setUserFilter('leader')" data-filter="leader" class="user-filter-btn px-2.5 py-1 text-xs rounded-full font-semibold bg-slate-100 text-slate-600">목자/총무</button>
+        </div>
+      </div>
+
+      <div id="users-list" class="space-y-2 overflow-y-auto pt-3 pr-1 flex-1"></div>
+    </div>
   </div>
 
   <!-- 성도 추가/수정 모달 -->
@@ -276,6 +297,8 @@
     let unsubVisits = null;
     let scannedResults = [];
     let selectedScanDate = "전체";
+    let allUsersList = [];
+    let selectedUserFilter = "all";
 
     function nameToEmail(input) {
       const val = input.replace(/\s+/g, "").trim();
@@ -453,7 +476,21 @@
     });
 
     function toggleAdminUsers() {
-      document.getElementById("admin-users-section").classList.toggle("hidden");
+      const modal = document.getElementById("admin-users-section");
+      const willShow = modal.classList.contains("hidden");
+      modal.classList.toggle("hidden");
+      if (willShow) loadUsersList();
+    }
+
+    function setUserFilter(filter) {
+      selectedUserFilter = filter;
+      document.querySelectorAll(".user-filter-btn").forEach(btn => {
+        const isActive = btn.dataset.filter === filter;
+        btn.className = isActive
+          ? "user-filter-btn px-2.5 py-1 text-xs rounded-full font-semibold bg-indigo-600 text-white"
+          : "user-filter-btn px-2.5 py-1 text-xs rounded-full font-semibold bg-slate-100 text-slate-600";
+      });
+      renderUsersList();
     }
 
     function togglePerfectPanel() {
@@ -530,20 +567,42 @@
 
     async function loadUsersList() {
       const snap = await db.collection("users").get();
-      const list = [];
+      allUsersList = [];
       let pendingCount = 0;
       snap.forEach(doc => {
         const d = { uid: doc.id, ...doc.data() };
         if (d.role === "pending") pendingCount++;
-        list.push(d);
+        allUsersList.push(d);
       });
-      list.sort((a, b) => (a.role === "pending" ? -1 : 1));
+      allUsersList.sort((a, b) => {
+        if (a.role === "pending" && b.role !== "pending") return -1;
+        if (a.role !== "pending" && b.role === "pending") return 1;
+        return (a.name || "").localeCompare(b.name || "", "ko");
+      });
 
       const badge = document.getElementById("pending-count-badge");
       badge.innerText = pendingCount;
       badge.classList.toggle("hidden", pendingCount === 0);
 
-      document.getElementById("users-list").innerHTML = list.map(u => {
+      renderUsersList();
+    }
+
+    function renderUsersList() {
+      const q = (document.getElementById("user-search-input")?.value || "").replace(/\s+/g, "").toLowerCase();
+      const filtered = allUsersList.filter(u => {
+        if (selectedUserFilter !== "all" && u.role !== selectedUserFilter) return false;
+        if (!q) return true;
+        const text = `${u.name || ""}${u.loginName || ""}${u.email || ""}${u.district || ""}${u.cell || ""}`.replace(/\s+/g, "").toLowerCase();
+        return text.includes(q);
+      });
+
+      const listEl = document.getElementById("users-list");
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">해당 조건의 회원이 없습니다.</p>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(u => {
         const isPending = u.role === "pending";
         const isSelf = currentUserData && u.uid === currentUserData.uid;
         const safeDistrict = (u.district || "1교구").replace(/"/g, "&quot;");
@@ -1005,7 +1064,6 @@
         return;
       }
 
-      // 교구별 그룹핑
       const byDistrict = {};
       absents.forEach(m => {
         const dist = m.district || "미지정";
